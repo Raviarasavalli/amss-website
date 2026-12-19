@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as Icons from 'lucide-react';
-import activitiesData from '../data/activities.json';
+import { fetchActivities, fetchActivityById } from '../services/api';
 import { logoImg } from '../assets/images';
 import Container from '../components/common/Container';
 import Section from '../components/common/Section';
@@ -32,6 +32,9 @@ const getCategoryBadgeStyle = (cat) => {
 
 function Activities() {
   const [searchParams] = useSearchParams();
+  const [activitiesData, setActivitiesData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const [selectedDetails, setSelectedDetails] = useState(null);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
@@ -45,28 +48,64 @@ function Activities() {
     document.title = 'Welfare Activities & Donation History | AMSS';
   }, []);
 
+  const loadActivities = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchActivities();
+      setActivitiesData(data);
+    } catch (err) {
+      setError(err?.message || 'Unable to load activities right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadActivities();
+  }, [loadActivities]);
+
   // Handle URL navigation parameter (?id=activity-id)
   useEffect(() => {
     const activityId = searchParams.get('id');
-    if (activityId) {
-      const foundIndex = activitiesData.findIndex((act) => act.id === activityId);
-      if (foundIndex !== -1) {
-        setActiveCategory('All');
-        setSelectedDetails(activitiesData[foundIndex]);
-        setActiveGalleryIndex(0);
-        if (foundIndex >= visibleCount) {
-          setVisibleCount(foundIndex + 6);
-        }
-        setHighlightedId(activityId);
+    if (!activityId) return;
 
-        const clearTimer = setTimeout(() => {
-          setHighlightedId(null);
-        }, 2800);
-
-        return () => clearTimeout(clearTimer);
+    let cancelled = false;
+    const foundIndex = activitiesData.findIndex((act) => act.id === activityId);
+    if (foundIndex !== -1) {
+      setActiveCategory('All');
+      setSelectedDetails(activitiesData[foundIndex]);
+      setActiveGalleryIndex(0);
+      if (foundIndex >= visibleCount) {
+        setVisibleCount(foundIndex + 6);
       }
+      setHighlightedId(activityId);
+
+      const clearTimer = setTimeout(() => {
+        setHighlightedId(null);
+      }, 2800);
+
+      return () => clearTimeout(clearTimer);
     }
-  }, [searchParams]);
+
+    if (!loading) {
+      fetchActivityById(activityId)
+        .then((item) => {
+          if (!cancelled && item) {
+            setActiveCategory('All');
+            setSelectedDetails(item);
+            setActiveGalleryIndex(0);
+          }
+        })
+        .catch(() => {
+          // Silently ignore invalid deep-link id; main list/error state remains visible
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, activitiesData, loading]);
 
   const detailsCloseRef = useRef(null);
 
@@ -183,7 +222,22 @@ function Activities() {
       <Section id="activities-explorer" variant="background">
         <Container>
           {/* Activity Cards Grid */}
-          {displayedActivities.length > 0 ? (
+          {loading ? (
+            <div className="flex flex-column flex-center" style={{ padding: 'var(--spacing-xxl) 0', textAlign: 'center' }}>
+              <Icons.Loader2 size={36} className="spin" style={{ color: 'var(--color-primary)', marginBottom: 'var(--spacing-sm)' }} aria-hidden="true" />
+              <p className="statistic-card__desc">Loading activities...</p>
+            </div>
+          ) : error ? (
+            <div className="flex flex-column flex-center" style={{ padding: 'var(--spacing-xxl) 0', textAlign: 'center', gap: 'var(--spacing-md)' }} role="alert">
+              <Icons.AlertCircle size={44} style={{ color: '#b91c1c' }} aria-hidden="true" />
+              <h3>Could not load activities</h3>
+              <p className="statistic-card__desc" style={{ maxWidth: '460px' }}>{error}</p>
+              <Button type="button" variant="secondary" onClick={loadActivities}>
+                <Icons.RefreshCw size={16} aria-hidden="true" />
+                <span>Retry</span>
+              </Button>
+            </div>
+          ) : displayedActivities.length > 0 ? (
             <>
               <div className="grid grid-3" style={{ display: 'grid', gap: 'var(--spacing-lg)', alignItems: 'stretch' }}>
                 {displayedActivities.map((activity) => (

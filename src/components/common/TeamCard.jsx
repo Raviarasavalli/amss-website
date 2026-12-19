@@ -2,7 +2,7 @@ import React from 'react';
 import { logoImg, teamImages } from '../../assets/images';
 
 function TeamCard({ id, name, role, bio, image, className = '' }) {
-  const imgSrc = teamImages[id] || image || logoImg;
+  const imgSrc = image || teamImages[id] || logoImg;
 
   return (
     <div className={`reusable-team-card ${className}`.trim()}>

@@ -4,11 +4,14 @@ import { Menu, X } from 'lucide-react';
 import siteData from '../../data/site.json';
 import Container from '../common/Container';
 import { logoImg } from '../../assets/images';
+import { useAuth } from '../../context/AuthContext';
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
+  const adminPath = isAuthenticated ? '/admin/dashboard' : '/admin/login';
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -57,7 +60,8 @@ function Navbar() {
     { name: 'Activities', path: '/activities' },
     { name: 'Our Team', path: '/team' },
     { name: 'Celebrate with a Cause', path: '/celebrate' },
-    { name: 'Contact', path: '/contact' }
+    { name: 'Contact', path: '/contact' },
+    { name: 'Admin', path: adminPath }
   ];
 
   return (

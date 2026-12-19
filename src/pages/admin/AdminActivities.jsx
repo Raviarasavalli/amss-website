@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Pencil, Trash2, X, RefreshCw, Upload } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, RefreshCw, Upload, Search } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import ConfirmDialog from '../../components/admin/ConfirmDialog';
 import { logoImg } from '../../assets/images';
@@ -32,6 +32,7 @@ function AdminActivities() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -39,6 +40,7 @@ function AdminActivities() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState(null); // { type: 'info' | 'success' | 'error', text: string }
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -50,21 +52,44 @@ function AdminActivities() {
 
     setFormError('');
     setUploadingImages(true);
+    setUploadStatus({ type: 'info', text: `Uploading 0 of ${files.length} photo(s)...` });
+    const uploadedUrls = [];
+    const failures = [];
     try {
-      const uploadedUrls = [];
-      for (const file of files) {
-        const url = await uploadImageToCloudinary(file, 'activities');
-        uploadedUrls.push(url);
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setUploadStatus({
+          type: 'info',
+          text: `Uploading ${i + 1} of ${files.length} photo(s)...`,
+        });
+        try {
+          const url = await uploadImageToCloudinary(file, 'activities');
+          uploadedUrls.push(url);
+        } catch (err) {
+          failures.push(`${file.name || 'photo'}: ${err?.message || 'upload failed'}`);
+        }
       }
-      setForm((prev) => {
-        const existing = prev.imagesText.trim();
-        const combined = existing
-          ? `${existing}\n${uploadedUrls.join('\n')}`
-          : uploadedUrls.join('\n');
-        return { ...prev, imagesText: combined };
-      });
-    } catch (err) {
-      setFormError(err?.message || 'Failed to upload image(s).');
+
+      if (uploadedUrls.length > 0) {
+        setForm((prev) => {
+          const existing = prev.imagesText.trim();
+          const combined = existing
+            ? `${existing}\n${uploadedUrls.join('\n')}`
+            : uploadedUrls.join('\n');
+          return { ...prev, imagesText: combined };
+        });
+      }
+
+      if (failures.length > 0) {
+        const msg = `Failed to upload ${failures.length} photo(s): ${failures.join('; ')}`;
+        setUploadStatus({ type: 'error', text: msg });
+        setFormError(msg);
+      } else {
+        setUploadStatus({
+          type: 'success',
+          text: `Uploaded ${uploadedUrls.length} photo(s) to Cloudinary. Tap Save to apply.`,
+        });
+      }
     } finally {
       setUploadingImages(false);
     }
@@ -95,6 +120,7 @@ function AdminActivities() {
     setEditingItem(null);
     setForm({ ...EMPTY_FORM, displayOrder: activities.length });
     setFormError('');
+    setUploadStatus(null);
     setModalOpen(true);
   };
 
@@ -118,14 +144,16 @@ function AdminActivities() {
       displayOrder: typeof activity.displayOrder === 'number' ? activity.displayOrder : 0,
     });
     setFormError('');
+    setUploadStatus(null);
     setModalOpen(true);
   };
 
   const closeModal = () => {
-    if (saving) return;
+    if (saving || uploadingImages) return;
     setModalOpen(false);
     setEditingItem(null);
     setFormError('');
+    setUploadStatus(null);
   };
 
   const handleSubmit = async (e) => {
@@ -209,6 +237,15 @@ function AdminActivities() {
     }
   };
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredActivities = normalizedQuery
+    ? activities.filter((a) =>
+        [a.title, a.category, a.location, a.date, a.description, a.id]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(normalizedQuery))
+      )
+    : activities;
+
   return (
     <AdminLayout title="Manage Activities">
       {error && (
@@ -241,7 +278,9 @@ function AdminActivities() {
 
       <div className="admin-panel">
         <div className="admin-panel__header">
-          <h2 className="admin-panel__title">Activities ({activities.length})</h2>
+          <h2 className="admin-panel__title">
+            Activities ({normalizedQuery ? `${filteredActivities.length} of ${activities.length}` : activities.length})
+          </h2>
           <button
             type="button"
             className="admin-btn admin-btn--primary"
@@ -252,11 +291,57 @@ function AdminActivities() {
           </button>
         </div>
 
+        {!loading && activities.length > 0 && (
+          <div style={{ position: 'relative', marginBottom: '16px', maxWidth: '380px' }}>
+            <Search
+              size={16}
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                pointerEvents: 'none',
+              }}
+            />
+            <input
+              type="search"
+              className="admin-input"
+              placeholder="Search by title, location, date, or category..."
+              aria-label="Search activities"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ paddingLeft: '36px', paddingRight: searchQuery ? '34px' : '12px' }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="admin-icon-btn"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                style={{
+                  position: 'absolute',
+                  right: '6px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="admin-loading">Loading activities...</div>
         ) : activities.length === 0 ? (
           <div className="admin-empty">
             No activities found. Click "Add Activity" to create the first record.
+          </div>
+        ) : filteredActivities.length === 0 ? (
+          <div className="admin-empty">
+            No activities match "{searchQuery}".
           </div>
         ) : (
           <div className="admin-table-wrap">
@@ -273,7 +358,7 @@ function AdminActivities() {
                 </tr>
               </thead>
               <tbody>
-                {activities.map((activity) => (
+                {filteredActivities.map((activity) => (
                   <tr key={activity.id}>
                     <td>
                       <img
@@ -559,6 +644,42 @@ function AdminActivities() {
                       value={form.imagesText}
                       onChange={(e) => setForm({ ...form, imagesText: e.target.value })}
                     />
+                    {uploadStatus && (
+                      <div
+                        className={`admin-alert ${
+                          uploadStatus.type === 'error'
+                            ? 'admin-alert--error'
+                            : 'admin-alert--success'
+                        }`}
+                        style={{ marginTop: '8px', marginBottom: 0, padding: '8px 12px' }}
+                        role="status"
+                      >
+                        <span>{uploadStatus.text}</span>
+                      </div>
+                    )}
+                    {(() => {
+                      const previewUrls = form.imagesText
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      if (previewUrls.length === 0) return null;
+                      return (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                          {previewUrls.map((url, idx) => (
+                            <img
+                              key={`${url}-${idx}`}
+                              src={url}
+                              alt={`Activity preview ${idx + 1}`}
+                              className="admin-thumb"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = logoImg;
+                              }}
+                            />
+                          ))}
+                        </div>
+                      );
+                    })()}
                     <span className="admin-help">
                       Click <strong>Upload Photo(s)</strong> to upload directly to Cloudinary, or
                       paste relative paths under <code>/images/...</code> / <code>https://</code>{' '}
@@ -573,16 +694,22 @@ function AdminActivities() {
                   type="button"
                   className="admin-btn admin-btn--secondary"
                   onClick={closeModal}
-                  disabled={saving}
+                  disabled={saving || uploadingImages}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   className="admin-btn admin-btn--primary"
-                  disabled={saving}
+                  disabled={saving || uploadingImages}
                 >
-                  {saving ? 'Saving...' : editingItem ? 'Save Changes' : 'Create Activity'}
+                  {uploadingImages
+                    ? 'Uploading Photo(s)...'
+                    : saving
+                      ? 'Saving...'
+                      : editingItem
+                        ? 'Save Changes'
+                        : 'Create Activity'}
                 </button>
               </div>
             </form>

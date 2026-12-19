@@ -223,6 +223,7 @@ export async function deleteTeamMember(id) {
 // ── Cloudinary Signed Upload API ─────────────────────────────────────────────
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;
 
 export async function requestCloudinarySignature(folder = 'activities') {
   const res = await request('/api/admin/cloudinary-sign', {
@@ -233,8 +234,10 @@ export async function requestCloudinarySignature(folder = 'activities') {
 }
 
 export async function uploadImageToCloudinary(file, folder = 'activities') {
-  if (!file || !file.type?.startsWith('image/')) {
-    throw new ApiError('Please select a valid image file (JPG, PNG, WebP, etc.).', 400, 'INVALID_FILE');
+  const hasImageMime = Boolean(file?.type && file.type.startsWith('image/'));
+  const hasImageExt = Boolean(file?.name && IMAGE_EXT_REGEX.test(file.name));
+  if (!file || (!hasImageMime && !hasImageExt)) {
+    throw new ApiError('Please select a valid image file (JPG, PNG, WebP, HEIC, etc.).', 400, 'INVALID_FILE');
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new ApiError('Image must be smaller than 10 MB.', 400, 'FILE_TOO_LARGE');

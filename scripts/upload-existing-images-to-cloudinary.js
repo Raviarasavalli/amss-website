@@ -76,13 +76,23 @@ async function main() {
     process.exit(1);
   }
 
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  let cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  let apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  let apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+  const urlStr = process.env.CLOUDINARY_URL?.trim();
+  if (urlStr) {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol === 'cloudinary:' && parsed.hostname && parsed.username && parsed.password) {
+      cloudName = parsed.hostname;
+      apiKey = decodeURIComponent(parsed.username);
+      apiSecret = decodeURIComponent(parsed.password);
+    }
+  }
 
   if (apply && (!cloudName || !apiKey || !apiSecret)) {
     console.error(
-      'Error: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required in .env'
+      'Error: Set CLOUDINARY_URL (or CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET) in .env'
     );
     process.exit(1);
   }
